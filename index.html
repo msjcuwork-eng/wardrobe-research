@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wardrobe Research — Interactive Sorting Game</title>
+
+  <!-- Google Fonts: Playfair Display for editorial headings & Inter for clean UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* ==========================================================================
+       Warm Editorial Wardrobe Theme Tokens & Custom Styles
+       ========================================================================== */
+    :root {
+      --bg-linen: #F7F3EC;
+      --bg-linen-deep: #EFE9DF;
+      --surface-card: #FFFFFF;
+      --text-charcoal: #2C2926;
+      --text-muted: #6E675F;
+      --terracotta: #C26D53;
+      --terracotta-soft: #F8ECE8;
+      --terracotta-border: #E5B9AB;
+      --sage: #5A766A;
+      --sage-soft: #EAF1EE;
+      --sage-border: #B5CCC2;
+      --border-subtle: #E4DDD2;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-linen);
+      color: var(--text-charcoal);
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(194, 109, 83, 0.05) 0%, transparent 45%),
+        radial-gradient(circle at 85% 85%, rgba(90, 118, 106, 0.06) 0%, transparent 45%);
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    .font-editorial {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    /* Gentle floating animation for unsorted phrase cards in the top bank */
+    @keyframes gentleFloat {
+      0%, 100% {
+        transform: translateY(0px);
+      }
+      50% {
+        transform: translateY(-4px);
+      }
+    }
+
+    .phrase-card {
+      background-color: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 3px 10px rgba(44, 41, 38, 0.05), 0 1px 2px rgba(44, 41, 38, 0.04);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.2s ease,
+                  border-color 0.2s ease,
+                  background-color 0.2s ease,
+                  opacity 0.2s ease;
+      user-select: none;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    .phrase-card:active {
+      cursor: grabbing;
+    }
+
+    /* Apply subtle staggered float only while inside the phrase bank */
+    #phrase-bank .phrase-card {
+      animation: gentleFloat 4.2s ease-in-out infinite;
+    }
+
+    #phrase-bank .phrase-card:nth-child(2n) {
+      animation-delay: 0.6s;
+      animation-duration: 4.6s;
+    }
+
+    #phrase-bank .phrase-card:nth-child(3n) {
+      animation-delay: 1.2s;
+      animation-duration: 5.0s;
+    }
+
+    #phrase-bank .phrase-card:hover,
+    #phrase-bank .phrase-card:focus-visible,
+    #phrase-bank .phrase-card.is-selected {
+      animation-play-state: paused;
+      transform: translateY(-3px);
+      box-shadow: 0 8px 20px rgba(44, 41, 38, 0.1);
+      border-color: #C9BEB0;
+    }
+
+    /* Card placed inside a column */
+    .drop-zone-list .phrase-card {
+      width: 100%;
+      animation: none;
+    }
+
+    .drop-zone-list .phrase-card:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 14px rgba(44, 41, 38, 0.08);
+    }
+
+    /* Selected state for click-to-place accessibility & mobile convenience */
+    .phrase-card.is-selected {
+      outline: 2px solid var(--terracotta);
+      outline-offset: 2px;
+      background-color: #FFFDFB;
+      box-shadow: 0 8px 20px rgba(194, 109, 83, 0.16);
+    }
+
+    /* Dragging source card ghosted state */
+    .phrase-card.is-dragging {
+      opacity: 0.35;
+      transform: scale(0.97);
+    }
+
+    /* Floating clone used during touch/pointer dragging */
+    .drag-ghost {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      margin: 0;
+      transform: rotate(1.5deg) scale(1.03);
+      box-shadow: 0 16px 32px rgba(44, 41, 38, 0.18);
+      border-color: var(--terracotta);
+      opacity: 0.96;
+    }
+
+    /* Drop Zone Styling */
+    .drop-zone {
+      transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+    }
+
+    .drop-zone.drag-over-terracotta {
+      background-color: var(--terracotta-soft);
+      border-color: var(--terracotta);
+      box-shadow: inset 0 0 0 2px rgba(194, 109, 83, 0.18);
+    }
+
+    .drop-zone.drag-over-sage {
+      background-color: var(--sage-soft);
+      border-color: var(--sage);
+      box-shadow: inset 0 0 0 2px rgba(90, 118, 106, 0.18);
+    }
+
+    .drop-zone.drag-over-bank {
+      background-color: var(--bg-linen-deep);
+      border-color: #B8ACA0;
+    }
+
+    /* Click-to-place highlight cue on drop zones when a card is selected */
+    .drop-zone.awaiting-click {
+      cursor: pointer;
+    }
+    .drop-zone.awaiting-click:hover {
+      border-style: solid;
+    }
+
+    /* Modal entrance animation */
+    @keyframes modalFadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .modal-panel {
+      animation: modalFadeIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-[#E5B9AB]/40">
+
+  <!-- Main Application Container -->
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+
+    <!-- Header Section -->
+    <header class="text-center mb-7">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EFE9DF] text-[#6E675F] text-xs font-medium tracking-wider uppercase mb-3 border border-[#E4DDD2]">
+        <!-- Subtle hanger SVG icon -->
+        <svg class="w-3.5 h-3.5 text-[#C26D53]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 6a2 2 0 1 0-2-2" />
+          <path d="M12 6v2l8.5 5.7A1.5 1.5 0 0 1 19.6 16H4.4a1.5 1.5 0 0 1-.9-2.3L12 8" />
+        </svg>
+        Daily Inquiry Sorting Activity
+      </div>
+
+      <h1 class="font-editorial text-3xl sm:text-4xl lg:text-5xl font-bold text-[#2C2926] tracking-tight">
+        Wardrobe Research
+      </h1>
+
+      <p class="mt-2.5 text-sm sm:text-base text-[#6E675F] max-w-xl mx-auto">
+        Drag and drop each phrase into the correct column below.
+      </p>
+
+      <!-- Subtle Progress Indicator -->
+      <div class="mt-5 max-w-xs mx-auto">
+        <div class="flex items-center justify-between text-xs font-medium text-[#6E675F] mb-1.5">
+          <span>Sorting Progress</span>
+          <span id="progress-text" class="text-[#2C2926] font-semibold">0 / 11 sorted</span>
+        </div>
+        <div class="w-full h-2 bg-[#E6DFD4] rounded-full overflow-hidden">
+          <div id="progress-bar" class="h-full bg-[#5A766A] rounded-full transition-all duration-300 ease-out" style="width: 0%;"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Top Area: Randomized Floating Phrase Bank -->
+    <section aria-label="Unsorted phrases" class="mb-7">
+      <div
+        id="phrase-bank"
+        data-zone="bank"
+        class="drop-zone relative min-h-[136px] rounded-2xl border-2 border-dashed border-[#DCD3C6] bg-[#FBF9F5]/80 p-4 sm:p-5 flex flex-wrap items-center justify-center gap-3 transition-colors"
+      >
+        <!-- Phrase cards are injected dynamically by JavaScript -->
+      </div>
+      <p id="selection-hint" class="text-center text-xs text-[#857D74] mt-2 h-4 transition-opacity duration-200 opacity-0">
+        Tip: Click a column below to place the selected phrase, or drag it directly.
+      </p>
+    </section>
+
+    <!-- Two Side-by-Side Drop Zone Columns -->
+    <main class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 mb-8">
+
+      <!-- Column 1: Research Questions -->
+      <section
+        id="col-questions"
+        data-zone="questions"
+        aria-label="Research Questions column"
+        class="drop-zone flex flex-col rounded-2xl bg-[#FFFDFB] border-2 border-[#E5B9AB]/70 shadow-sm overflow-hidden min-h-[300px]"
+      >
+        <!-- Column Header -->
+        <div class="px-5 py-4 bg-[#F8ECE8] border-b border-[#E5B9AB]/60 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-[#C26D53]/15 text-[#C26D53] flex items-center justify-center font-editorial font-bold text-lg" aria-hidden="true">?</span>
+            <h2 class="font-editorial text-xl font-semibold text-[#2C2926]">
+              Research Questions
+            </h2>
+          </div>
+          <span id="count-questions" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/80 text-[#A8563E] border border-[#E5B9AB]/60">
+            0
+          </span>
+        </div>
+
+        <!-- Column Drop List -->
+        <div id="list-questions" class="drop-zone-list flex-1 p-4 flex flex-col gap-2.5">
+          <div class="empty-placeholder flex-1 flex flex-col items-center justify-center text-center py-10 px-4 text-[#9A9188] text-sm border border-dashed border-[#E8DFD5] rounded-xl pointer-events-none">
+            <span>Drop research questions here</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Column 2: Action Steps -->
+      <section
+        id="col-actions"
+        data-zone="actions"
+        aria-label="Action Steps column"
+        class="drop-zone flex flex-col rounded-2xl bg-[#FFFDFB] border-2 border-[#B5CCC2]/80 shadow-sm overflow-hidden min-h-[300px]"
+      >
+        <!-- Column Header -->
+        <div class="px-5 py-4 bg-[#EAF1EE] border-b border-[#B5CCC2]/70 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-[#5A766A]/15 text-[#5A766A] flex items-center justify-center" aria-hidden="true">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            <h2 class="font-editorial text-xl font-semibold text-[#2C2926]">
+              Action Steps
+            </h2>
+          </div>
+          <span id="count-actions" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/80 text-[#476156] border border-[#B5CCC2]/70">
+            0
+          </span>
+        </div>
+
+        <!-- Column Drop List -->
+        <div id="list-actions" class="drop-zone-list flex-1 p-4 flex flex-col gap-2.5">
+          <div class="empty-placeholder flex-1 flex flex-col items-center justify-center text-center py-10 px-4 text-[#9A9188] text-sm border border-dashed border-[#E8DFD5] rounded-xl pointer-events-none">
+            <span>Drop action steps here</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Action Buttons Row (Clear & Submit) -->
+    <footer class="flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-4">
+      <button
+        id="btn-clear"
+        type="button"
+        disabled
+        class="w-full sm:w-auto min-w-[140px] px-6 py-3 rounded-xl font-medium text-sm border border-[#D8CFC2] bg-white text-[#575049] shadow-sm transition-all duration-200 hover:bg-[#F3EDE4] hover:border-[#C5B9A8] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white"
+      >
+        Clear
+      </button>
+
+      <button
+        id="btn-submit"
+        type="button"
+        disabled
+        class="w-full sm:w-auto min-w-[160px] px-7 py-3 rounded-xl font-semibold text-sm text-white bg-[#C26D53] shadow-md shadow-[#C26D53]/20 transition-all duration-200 hover:bg-[#AF5D44] hover:shadow-lg hover:shadow-[#C26D53]/25 active:scale-[0.98] disabled:bg-[#CFC7BC] disabled:text-[#8E867D] disabled:shadow-none disabled:cursor-not-allowed"
+      >
+        Submit
+      </button>
+    </footer>
+
+  </div>
+
+  <!-- Validation Modal Overlay -->
+  <div
+    id="validation-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-title"
+    aria-describedby="modal-message"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#2C2926]/50 backdrop-blur-sm"
+  >
+    <div class="modal-panel relative w-full max-w-lg rounded-2xl bg-[#FFFDFB] border border-[#E4DDD2] shadow-2xl p-6 sm:p-8 text-center">
+      <!-- Top-right Close (×) Button -->
+      <button
+        id="modal-close-x"
+        type="button"
+        aria-label="Close validation window"
+        class="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center text-[#7A7269] hover:text-[#2C2926] hover:bg-[#F3EDE4] transition-colors"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+
+      <!-- Status Icon Badge -->
+      <div id="modal-icon-wrapper" class="mx-auto mb-4 w-14 h-14 rounded-2xl flex items-center justify-center">
+        <!-- Icon injected dynamically -->
+      </div>
+
+      <!-- Modal Heading -->
+      <h3 id="modal-title" class="font-editorial text-2xl font-bold text-[#2C2926] mb-3">
+        <!-- Title injected dynamically -->
+      </h3>
+
+      <!-- Exact Validation Message -->
+      <p id="modal-message" class="text-[#524C45] text-sm sm:text-base leading-relaxed mb-7">
+        <!-- Message injected dynamically -->
+      </p>
+
+      <!-- Bottom Close Button -->
+      <button
+        id="modal-close-btn"
+        type="button"
+        class="px-7 py-2.5 rounded-xl font-semibold text-sm text-white transition-all duration-200 active:scale-[0.98]"
+      >
+        Close
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Wardrobe Research — Interactive Drag-and-Drop Sorting Game
+     * Supports:
+     *  - Desktop HTML5 drag-and-drop
+     *  - Mobile/Touch pointer drag-and-drop with floating ghost card
+     *  - Click-to-select & click-column placement for accessibility and fast tapping
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. Game Data (Exact Phrases & Correct Columns)
+      // =========================================================================
+      const PHRASES = [
+        // Research Questions (7)
+        { id: 'rq-1', text: 'What is the weather?', category: 'questions' },
+        { id: 'rq-2', text: 'What events are on my calendar?', category: 'questions' },
+        { id: 'rq-3', text: 'How am I feeling?', category: 'questions' },
+        { id: 'rq-4', text: 'Do I want to dress comfortably?', category: 'questions' },
+        { id: 'rq-5', text: 'What is in my wardrobe?', category: 'questions' },
+        { id: 'rq-6', text: 'Am I walking extensively today?', category: 'questions' },
+        { id: 'rq-7', text: 'How can I pair items in my closet?', category: 'questions' },
+
+        // Action Steps (4)
+        { id: 'as-1', text: 'Check the weather', category: 'actions' },
+        { id: 'as-2', text: 'Check your calendar or planner', category: 'actions' },
+        { id: 'as-3', text: 'Check your wardrobe', category: 'actions' },
+        { id: 'as-4', text: 'Search for colors and patterns that pair together.', category: 'actions' }
+      ];
+
+      const MESSAGES = {
+        success:
+          'Excellent job! You have placed all the research questions and action steps in the correct columns. Even simple, daily research involves multiple minor research quests and tiered action steps before the main question (in this case, "What do I wear today?") is fully addressed.',
+        failure:
+          "You're almost there! Some research questions or action steps are not sorted in the correct column, but you are getting close. Try again!"
+      };
+
+      // =========================================================================
+      // 2. DOM References
+      // =========================================================================
+      const phraseBankEl = document.getElementById('phrase-bank');
+      const colQuestionsEl = document.getElementById('col-questions');
+      const colActionsEl = document.getElementById('col-actions');
+      const listQuestionsEl = document.getElementById('list-questions');
+      const listActionsEl = document.getElementById('list-actions');
+      const countQuestionsEl = document.getElementById('count-questions');
+      const countActionsEl = document.getElementById('count-actions');
+      const progressTextEl = document.getElementById('progress-text');
+      const progressBarEl = document.getElementById('progress-bar');
+      const selectionHintEl = document.getElementById('selection-hint');
+
+      const btnClear = document.getElementById('btn-clear');
+      const btnSubmit = document.getElementById('btn-submit');
+
+      const modalEl = document.getElementById('validation-modal');
+      const modalIconWrapper = document.getElementById('modal-icon-wrapper');
+      const modalTitleEl = document.getElementById('modal-title');
+      const modalMessageEl = document.getElementById('modal-message');
+      const modalCloseX = document.getElementById('modal-close-x');
+      const modalCloseBtn = document.getElementById('modal-close-btn');
+
+      // =========================================================================
+      // 3. Application State
+      // =========================================================================
+      let placements = {}; // Map of phraseId -> 'bank' | 'questions' | 'actions'
+      let selectedCardId = null; // For click-to-select accessibility
+      let draggedCardId = null; // For HTML5 drag-and-drop
+
+      // Touch drag state
+      let touchDragState = {
+        active: false,
+        cardId: null,
+        sourceEl: null,
+        ghostEl: null,
+        offsetX: 0,
+        offsetY: 0,
+        startX: 0,
+        startY: 0,
+        hasMoved: false
+      };
+
+      // =========================================================================
+      // 4. Utility Functions
+      // =========================================================================
+
+      /**
+       * Fisher-Yates shuffle returning a new randomized array.
+       */
+      function shuffleArray(items) {
+        const arr = [...items];
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      /**
+       * Clears any active click-to-select state.
+       */
+      function clearSelection() {
+        selectedCardId = null;
+        document.querySelectorAll('.phrase-card.is-selected').forEach((el) => {
+          el.classList.remove('is-selected');
+        });
+        [phraseBankEl, colQuestionsEl, colActionsEl].forEach((zone) => {
+          zone.classList.remove('awaiting-click');
+        });
+        selectionHintEl.classList.add('opacity-0');
+      }
+
+      /**
+       * Selects a card for click-to-place interaction.
+       */
+      function selectCard(cardId) {
+        if (selectedCardId === cardId) {
+          clearSelection();
+          return;
+        }
+        clearSelection();
+        selectedCardId = cardId;
+        const cardEl = document.querySelector(`.phrase-card[data-id="${cardId}"]`);
+        if (cardEl) {
+          cardEl.classList.add('is-selected');
+        }
+        [phraseBankEl, colQuestionsEl, colActionsEl].forEach((zone) => {
+          zone.classList.add('awaiting-click');
+        });
+        selectionHintEl.classList.remove('opacity-0');
+      }
+
+      // =========================================================================
+      // 5. Card Creation & Zone Movement
+      // =========================================================================
+
+      /**
+       * Builds a draggable phrase card DOM element.
+       */
+      function createPhraseCard(phrase) {
+        const card = document.createElement('div');
+        card.className =
+          'phrase-card rounded-xl px-4 py-2.5 text-sm font-medium text-[#2C2926] flex items-center gap-2.5 max-w-full';
+        card.setAttribute('draggable', 'true');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', `Phrase: ${phrase.text}`);
+        card.dataset.id = phrase.id;
+
+        // Subtle drag handle dots
+        const grip = document.createElement('span');
+        grip.className = 'text-[#C2B8AC] shrink-0 select-none';
+        grip.setAttribute('aria-hidden', 'true');
+        grip.innerHTML = `
+          <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+            <circle cx="5" cy="4" r="1.25"></circle>
+            <circle cx="11" cy="4" r="1.25"></circle>
+            <circle cx="5" cy="8" r="1.25"></circle>
+            <circle cx="11" cy="8" r="1.25"></circle>
+            <circle cx="5" cy="12" r="1.25"></circle>
+            <circle cx="11" cy="12" r="1.25"></circle>
+          </svg>
+        `;
+
+        const label = document.createElement('span');
+        label.className = 'leading-snug';
+        label.textContent = phrase.text;
+
+        card.appendChild(grip);
+        card.appendChild(label);
+
+        // --- Desktop HTML5 Drag Events ---
+        card.addEventListener('dragstart', (e) => {
+          draggedCardId = phrase.id;
+          clearSelection();
+          card.classList.add('is-dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', phrase.id);
+          }
+        });
+
+        card.addEventListener('dragend', () => {
+          draggedCardId = null;
+          card.classList.remove('is-dragging');
+          clearAllDragOverStyles();
+        });
+
+        // --- Click & Keyboard Selection Fallback ---
+        card.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectCard(phrase.id);
+        });
+
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectCard(phrase.id);
+          }
+        });
+
+        // --- Touch Drag Events (Mobile / Tablet) ---
+        card.addEventListener('touchstart', (e) => handleTouchStart(e, phrase.id, card), {
+          passive: true
+        });
+
+        return card;
+      }
+
+      /**
+       * Moves a phrase card into the specified zone ('bank', 'questions', 'actions').
+       */
+      function moveCardToZone(cardId, targetZone) {
+        try {
+          const cardEl = document.querySelector(`.phrase-card[data-id="${cardId}"]`);
+          if (!cardEl) return;
+
+          placements[cardId] = targetZone;
+
+          if (targetZone === 'bank') {
+            phraseBankEl.appendChild(cardEl);
+          } else if (targetZone === 'questions') {
+            listQuestionsEl.appendChild(cardEl);
+          } else if (targetZone === 'actions') {
+            listActionsEl.appendChild(cardEl);
+          }
+
+          clearSelection();
+          updateUIState();
+        } catch (err) {
+          console.error('Error moving card to zone:', err);
+        }
+      }
+
+      // =========================================================================
+      // 6. Touch Drag-and-Drop Support
+      // =========================================================================
+
+      function handleTouchStart(e, cardId, cardEl) {
+        if (e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        const rect = cardEl.getBoundingClientRect();
+
+        touchDragState = {
+          active: true,
+          cardId,
+          sourceEl: cardEl,
+          ghostEl: null,
+          offsetX: touch.clientX - rect.left,
+          offsetY: touch.clientY - rect.top,
+          startX: touch.clientX,
+          startY: touch.clientY,
+          hasMoved: false
+        };
+      }
+
+      function handleTouchMove(e) {
+        if (!touchDragState.active || e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        const dx = Math.abs(touch.clientX - touchDragState.startX);
+        const dy = Math.abs(touch.clientY - touchDragState.startY);
+
+        // Start visual dragging once finger moves past a small threshold
+        if (!touchDragState.hasMoved && (dx > 6 || dy > 6)) {
+          touchDragState.hasMoved = true;
+          clearSelection();
+
+          const rect = touchDragState.sourceEl.getBoundingClientRect();
+          const ghost = touchDragState.sourceEl.cloneNode(true);
+          ghost.classList.add('drag-ghost');
+          ghost.style.width = `${rect.width}px`;
+          document.body.appendChild(ghost);
+
+          touchDragState.ghostEl = ghost;
+          touchDragState.sourceEl.classList.add('is-dragging');
+        }
+
+        if (touchDragState.hasMoved && touchDragState.ghostEl) {
+          e.preventDefault(); // Prevent page scroll while dragging
+          touchDragState.ghostEl.style.left = `${touch.clientX - touchDragState.offsetX}px`;
+          touchDragState.ghostEl.style.top = `${touch.clientY - touchDragState.offsetY}px`;
+
+          // Highlight drop zone beneath finger
+          const targetZoneEl = getDropZoneFromPoint(touch.clientX, touch.clientY);
+          clearAllDragOverStyles();
+          if (targetZoneEl) {
+            applyDragOverStyle(targetZoneEl);
+          }
+        }
+      }
+
+      function handleTouchEnd(e) {
+        if (!touchDragState.active) return;
+
+        if (touchDragState.hasMoved) {
+          const touch = e.changedTouches[0];
+          const targetZoneEl = getDropZoneFromPoint(touch.clientX, touch.clientY);
+
+          if (touchDragState.ghostEl) {
+            touchDragState.ghostEl.remove();
+          }
+          if (touchDragState.sourceEl) {
+            touchDragState.sourceEl.classList.remove('is-dragging');
+          }
+          clearAllDragOverStyles();
+
+          if (targetZoneEl && targetZoneEl.dataset.zone) {
+            moveCardToZone(touchDragState.cardId, targetZoneEl.dataset.zone);
+          }
+        }
+
+        touchDragState.active = false;
+        touchDragState.ghostEl = null;
+        touchDragState.sourceEl = null;
+      }
+
+      function getDropZoneFromPoint(x, y) {
+        const el = document.elementFromPoint(x, y);
+        return el ? el.closest('.drop-zone') : null;
+      }
+
+      document.addEventListener('touchmove', handleTouchMove, { passive: false });
+      document.addEventListener('touchend', handleTouchEnd);
+      document.addEventListener('touchcancel', handleTouchEnd);
+
+      // =========================================================================
+      // 7. Drop Zone Event Wiring
+      // =========================================================================
+
+      function applyDragOverStyle(zoneEl) {
+        const zone = zoneEl.dataset.zone;
+        if (zone === 'questions') {
+          zoneEl.classList.add('drag-over-terracotta');
+        } else if (zone === 'actions') {
+          zoneEl.classList.add('drag-over-sage');
+        } else if (zone === 'bank') {
+          zoneEl.classList.add('drag-over-bank');
+        }
+      }
+
+      function clearAllDragOverStyles() {
+        [phraseBankEl, colQuestionsEl, colActionsEl].forEach((el) => {
+          el.classList.remove('drag-over-terracotta', 'drag-over-sage', 'drag-over-bank');
+        });
+      }
+
+      [phraseBankEl, colQuestionsEl, colActionsEl].forEach((zoneEl) => {
+        zoneEl.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (e.dataTransfer) {
+            e.dataTransfer.dropEffect = 'move';
+          }
+          clearAllDragOverStyles();
+          applyDragOverStyle(zoneEl);
+        });
+
+        zoneEl.addEventListener('dragleave', (e) => {
+          if (!zoneEl.contains(e.relatedTarget)) {
+            zoneEl.classList.remove('drag-over-terracotta', 'drag-over-sage', 'drag-over-bank');
+          }
+        });
+
+        zoneEl.addEventListener('drop', (e) => {
+          e.preventDefault();
+          clearAllDragOverStyles();
+          const cardId =
+            (e.dataTransfer && e.dataTransfer.getData('text/plain')) || draggedCardId;
+          if (cardId) {
+            moveCardToZone(cardId, zoneEl.dataset.zone);
+          }
+        });
+
+        // Click-to-place when a card is selected
+        zoneEl.addEventListener('click', () => {
+          if (selectedCardId) {
+            moveCardToZone(selectedCardId, zoneEl.dataset.zone);
+          }
+        });
+      });
+
+      // Clicking outside clears selection
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.phrase-card') && !e.target.closest('.drop-zone')) {
+          clearSelection();
+        }
+      });
+
+      // =========================================================================
+      // 8. UI State Updates (Counters, Progress Bar, Placeholders, Buttons)
+      // =========================================================================
+
+      function updateUIState() {
+        const total = PHRASES.length;
+        let qCount = 0;
+        let aCount = 0;
+
+        Object.values(placements).forEach((zone) => {
+          if (zone === 'questions') qCount++;
+          else if (zone === 'actions') aCount++;
+        });
+
+        const sortedCount = qCount + aCount;
+        const pct = Math.round((sortedCount / total) * 100);
+
+        // Update counters & progress bar
+        countQuestionsEl.textContent = qCount;
+        countActionsEl.textContent = aCount;
+        progressTextEl.textContent = `${sortedCount} / ${total} sorted`;
+        progressBarEl.style.width = `${pct}%`;
+
+        // Toggle empty placeholders in columns
+        const qPlaceholder = listQuestionsEl.querySelector('.empty-placeholder');
+        const aPlaceholder = listActionsEl.querySelector('.empty-placeholder');
+        if (qPlaceholder) qPlaceholder.style.display = qCount === 0 ? 'flex' : 'none';
+        if (aPlaceholder) aPlaceholder.style.display = aCount === 0 ? 'flex' : 'none';
+
+        // Show subtle message in phrase bank once all phrases are sorted
+        let bankEmptyNote = phraseBankEl.querySelector('.bank-empty-note');
+        if (sortedCount === total) {
+          if (!bankEmptyNote) {
+            bankEmptyNote = document.createElement('p');
+            bankEmptyNote.className =
+              'bank-empty-note text-sm text-[#7A7269] italic text-center py-4';
+            bankEmptyNote.textContent =
+              'All phrases sorted! Review your columns or click Submit below.';
+            phraseBankEl.appendChild(bankEmptyNote);
+          }
+        } else if (bankEmptyNote) {
+          bankEmptyNote.remove();
+        }
+
+        // Enable Clear once at least 1 phrase is sorted; enable Submit once all 11 are sorted
+        btnClear.disabled = sortedCount === 0;
+        btnSubmit.disabled = sortedCount < total;
+      }
+
+      // =========================================================================
+      // 9. Validation & Modal Logic
+      // =========================================================================
+
+      function validateAndShowModal() {
+        const allCorrect = PHRASES.every(
+          (phrase) => placements[phrase.id] === phrase.category
+        );
+
+        if (allCorrect) {
+          modalTitleEl.textContent = 'Well Sorted!';
+          modalMessageEl.textContent = MESSAGES.success;
+          modalIconWrapper.className =
+            'mx-auto mb-4 w-14 h-14 rounded-2xl flex items-center justify-center bg-[#EAF1EE] text-[#5A766A]';
+          modalIconWrapper.innerHTML = `
+            <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          `;
+          modalCloseBtn.className =
+            'px-7 py-2.5 rounded-xl font-semibold text-sm text-white bg-[#5A766A] hover:bg-[#496257] shadow-md shadow-[#5A766A]/20 transition-all duration-200 active:scale-[0.98]';
+        } else {
+          modalTitleEl.textContent = 'Almost There';
+          modalMessageEl.textContent = MESSAGES.failure;
+          modalIconWrapper.className =
+            'mx-auto mb-4 w-14 h-14 rounded-2xl flex items-center justify-center bg-[#F8ECE8] text-[#C26D53]';
+          modalIconWrapper.innerHTML = `
+            <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+          `;
+          modalCloseBtn.className =
+            'px-7 py-2.5 rounded-xl font-semibold text-sm text-white bg-[#C26D53] hover:bg-[#AF5D44] shadow-md shadow-[#C26D53]/20 transition-all duration-200 active:scale-[0.98]';
+        }
+
+        modalEl.classList.remove('hidden');
+        modalEl.classList.add('flex');
+        modalCloseBtn.focus();
+      }
+
+      /**
+       * Closes the validation modal and immediately resets the game
+       * with newly randomized phrases in the top bank.
+       */
+      function closeModalAndReset() {
+        if (modalEl.classList.contains('hidden')) return;
+        modalEl.classList.add('hidden');
+        modalEl.classList.remove('flex');
+        initGame();
+      }
+
+      // Button & Modal Event Listeners
+      btnClear.addEventListener('click', () => {
+        initGame();
+      });
+
+      btnSubmit.addEventListener('click', () => {
+        validateAndShowModal();
+      });
+
+      modalCloseX.addEventListener('click', closeModalAndReset);
+      modalCloseBtn.addEventListener('click', closeModalAndReset);
+
+      // Close when clicking the modal backdrop
+      modalEl.addEventListener('click', (e) => {
+        if (e.target === modalEl) {
+          closeModalAndReset();
+        }
+      });
+
+      // Close on Escape key
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !modalEl.classList.contains('hidden')) {
+          closeModalAndReset();
+        }
+      });
+
+      // =========================================================================
+      // 10. Game Initialization / Reset
+      // =========================================================================
+
+      function initGame() {
+        clearSelection();
+        placements = {};
+
+        // Clear all existing phrase cards from bank and columns
+        phraseBankEl.innerHTML = '';
+        listQuestionsEl.querySelectorAll('.phrase-card').forEach((el) => el.remove());
+        listActionsEl.querySelectorAll('.phrase-card').forEach((el) => el.remove());
+
+        // Shuffle and render all 11 phrases into the top phrase bank
+        const randomized = shuffleArray(PHRASES);
+        randomized.forEach((phrase) => {
+          placements[phrase.id] = 'bank';
+          const cardEl = createPhraseCard(phrase);
+          phraseBankEl.appendChild(cardEl);
+        });
+
+        updateUIState();
+      }
+
+      // Start the game on load
+      initGame();
+    })();
+  </script>
+</body>
+</html>
